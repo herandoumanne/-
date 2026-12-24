@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ClassFlow · 雨课堂式课堂互动平台</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="role-guest">
+  <!-- 弹幕飘屏层 -->
+  <div class="danmaku-stage" id="danmakuStage" aria-hidden="true"></div>
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">CF</span><span>ClassFlow</span><small>雨课堂式互动教学平台</small></div>
+    <div class="classroom-chip" id="classroomChip">● 未开课</div>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="btnSim" type="button" title="模拟课堂数据流">▶ 模拟课堂</button>
+      <span class="role-badge" id="roleBadge">访客</span>
+      <button class="btn ghost" id="btnSwitchRole" type="button">切换身份</button>
+    </div>
+  </header>
+
+  <!-- 入口 -->
+  <section class="entry" id="entryPanel">
+    <div class="entry-card">
+      <div class="entry-hero">
+        <h1>让课堂活起来</h1>
+        <p>一键开课、课堂码签到、弹幕上墙、随堂测即时统计、随机点名、学情画像——像雨课堂一样，把整堂课串成一条线。</p>
+        <div class="hero-chips"><span>7 项核心能力</span><span>零依赖离线运行</span><span>数据可追溯可导出</span></div>
+      </div>
+      <div class="tabs entry-tabs">
+        <button class="tab active" data-entry="teacher" type="button">教师开课</button>
+        <button class="tab" data-entry="student" type="button">学生签到</button>
+      </div>
+
+      <div class="entry-pane" id="teacherEntry">
+        <label class="field"><span>课堂码（一次性，用于教师身份校验，仅存 SHA-256 哈希）</span>
+          <input id="teacherCodeInput" type="password" placeholder="输入 6 位数字或点右侧生成" autocomplete="off">
+        </label>
+        <p class="hint security-note">安全边界：源码中不保存明文口令；系统仅保存「课堂码 + 随机盐」的哈希用于本机角色区分，不作为云端安全鉴权。</p>
+        <div class="row">
+          <button class="btn primary" id="btnStartClass" type="button">一键开课</button>
+          <button class="btn ghost" id="btnGenCode" type="button">🎲 生成随机课堂码</button>
+          <button class="btn ghost" id="btnDemoClass" type="button">载入演示课堂</button>
+        </div>
+      </div>
+
+      <div class="entry-pane" id="studentEntry" hidden>
+        <label class="field"><span>课堂码（6 位数字）</span>
+          <input id="studentClassCode" type="text" maxlength="6" placeholder="例如 482913" inputmode="numeric">
+        </label>
+        <label class="field"><span>姓名 / 昵称</span>
+          <input id="studentName" type="text" maxlength="40" placeholder="例如 张三">
+        </label>
+        <label class="field"><span>学号（可选，入仓时自动脱敏）</span>
+          <input id="studentSid" type="text" maxlength="20" placeholder="例如 2503408001">
+        </label>
+        <button class="btn primary" id="btnCheckIn" type="button">签到进课堂</button>
+      </div>
+
+      <div class="roster-import">
+        <h3>名单导入（A1 健壮性）</h3>
+        <p class="hint">粘贴 CSV / 表格，自动校验重复学号、格式（8–12 位数字）、专业缺省「未填写」，并给出成功/跳过汇总。</p>
+        <textarea id="rosterInput" rows="4" placeholder="学号,姓名,专业&#10;2503408001,张三,信息资源管理&#10;2503408002,李四,"></textarea>
+        <div class="row">
+          <button class="btn" id="btnParseRoster" type="button">解析并预览</button>
+          <button class="btn ghost" id="btnLoadDemo" type="button">载入示例名单</button>
+          <button class="btn ghost" id="btnSeedDemo" type="button">恢复演示课堂数据</button>
+        </div>
+        <div id="rosterPreview" class="preview" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主工作区 -->
+  <main class="workspace" id="workspace" hidden>
+    <!-- 导航 -->
+    <nav class="mainnav">
+      <button class="nav active" data-tab="overview" type="button">📊 课堂总览</button>
+      <button class="nav" data-tab="slides" type="button">📖 课件与随堂测</button>
+      <button class="nav" data-tab="danmaku" type="button">💬 弹幕墙</button>
+      <button class="nav" data-tab="rollcall" type="button">🎯 点名与签到</button>
+      <button class="nav" data-tab="profile" type="button">📈 学情画像</button>
+      <button class="nav" data-tab="export" type="button">📦 数据与导出</button>
+    </nav>
+
+    <!-- 总览 -->
+    <section class="tabpane active" id="pane-overview">
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">在线签到</div><div class="kpi-num"><span id="kpiCheckin">0</span><small>人</small></div><div class="kpi-sub" id="kpiCheckinSub">出勤率 —</div></div>
+        <div class="kpi"><div class="kpi-label">弹幕消息</div><div class="kpi-num"><span id="kpiDanmaku">0</span><small>条</small></div><div class="kpi-sub" id="kpiDanmakuSub">实时上墙</div></div>
+        <div class="kpi"><div class="kpi-label">平均正确率</div><div class="kpi-num"><span id="kpiAccuracy">0</span><small>%</small></div><div class="kpi-sub" id="kpiAccuracySub">基于全部作答</div></div>
+        <div class="kpi"><div class="kpi-label">互动热度</div><div class="kpi-num"><span id="kpiHeat">0</span><small>分</small></div><div class="kpi-sub" id="kpiHeatSub">弹幕+点赞+作答</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card"><h3>各题正确率</h3><div id="chartBars" class="chart-wrap"></div></div>
+        <div class="card"><h3>课堂活跃度趋势</h3><div id="chartLine" class="chart-wrap"></div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card"><h3>出勤率</h3><div class="donut-wrap"><div id="chartAttend"></div><div id="attendLegend" class="legend"></div></div></div>
+        <div class="card"><h3>实时互动流</h3><div id="liveFeed" class="live-feed"><p class="hint">开启「模拟课堂」后数据流会实时滚动…</p></div></div>
+      </div>
+    </section>
+
+    <!-- 课件与随堂测 -->
+    <section class="tabpane" id="pane-slides">
+      <div class="grid-main-side">
+        <div>
+          <div class="card slide-card">
+            <div class="slide-head"><span class="tag" id="slideIndicator">第 1 / 6 页</span><div class="slide-dots" id="slideDots"></div></div>
+            <h2 id="slideTitle">第 1 章 · 信息系统与智能体概述</h2>
+            <p id="slideContent">系统从数据处理走向智能决策。</p>
+            <ul id="slidePoints" class="slide-points"></ul>
+            <div class="slide-nav">
+              <button class="btn ghost" id="btnPrevSlide" type="button">← 上一页</button>
+              <button class="btn" id="btnNextSlide" type="button">下一页 →</button>
+            </div>
+          </div>
+          <div class="card teacher-only">
+            <h3>发布随堂题</h3>
+            <div class="row">
+              <label class="field"><span>题干</span><input id="qStem" type="text" placeholder="例如：需求分析的核心产出？"></label>
+              <label class="field" style="max-width:110px"><span>正确答案</span><select id="qAnswer"><option>A</option><option>B</option><option>C</option><option>D</option></select></label>
+            </div>
+            <label class="field"><span>选项（每行一个）</span><textarea id="qOptions" rows="3" placeholder="需求规格说明书&#10;项目计划&#10;测试报告&#10;用户手册"></textarea></label>
+            <div class="row">
+              <label class="field"><span>绑定课件页</span><select id="qSlide"><option value="0">不绑定</option></select></label>
+              <label class="field"><span>知识点标签</span><input id="qTag" type="text" value="随堂测"></label>
+              <button class="btn primary" id="btnPublish" type="button">发布题目</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>当前随堂题</h3>
+          <div id="questionBox" class="question-box"><p class="hint">等待教师发布题目…</p></div>
+          <div class="teacher-only"><h3>即时统计</h3><div id="statsBox" class="stats-box" hidden></div></div>
+          <div class="btn-grid teacher-only">
+            <button class="btn" id="btnStats" type="button">刷新统计</button>
+            <button class="btn" id="btnExportCsv" type="button">导出 CSV</button>
+          </div>
+          <h3>题库</h3><div id="questionBank" class="bank-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 弹幕墙 -->
+    <section class="tabpane" id="pane-danmaku">
+      <div class="grid-main-side">
+        <div class="card">
+          <h3>弹幕墙（实时飘屏）<span class="tag" id="danmakuCount">0 条</span></h3>
+          <div id="danmakuList" class="danmaku-list"></div>
+          <div class="row"><input id="danmakuInput" class="grow" type="text" maxlength="200" placeholder="发送弹幕，回车即可上墙…"><button class="btn primary" id="btnSendDanmaku" type="button">发送</button></div>
+          <p class="sync-status" id="syncStatus">同步中…</p>
+        </div>
+        <div>
+          <div class="card"><h3>课堂表情</h3><div id="moodBar" class="mood-bar"></div><p class="hint">点击为课堂气氛点赞</p></div>
+          <div class="card teacher-only"><h3>词云热词</h3><div id="wordCloud" class="word-cloud"></div></div>
+          <div class="card"><h3>课堂投票</h3><div id="pollBox"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 点名与签到 -->
+    <section class="tabpane" id="pane-rollcall">
+      <div class="grid-2">
+        <div class="card teacher-only roll-card">
+          <h3>随机点名（可复现）</h3>
+          <div class="roll-machine" id="rollMachine">点击下方按钮开始点名</div>
+          <div class="row"><input id="rollSeed" class="grow" type="text" placeholder="课堂种子 seed，如 ISAD-2026-W15"><button class="btn primary" id="btnRollCall" type="button">开始点名</button></div>
+          <p class="hint">同一 seed + 同一名单 → 同一结果，任何人可复现，保证公平。</p>
+          <div id="rollResult" class="roll-result"></div>
+        </div>
+        <div class="card"><h3>签到与出勤</h3><div id="checkinSummary" class="checkin-summary"></div><div id="checkinList" class="list-box"></div></div>
+      </div>
+    </section>
+
+    <!-- 学情画像 -->
+    <section class="tabpane" id="pane-profile">
+      <div class="grid-2">
+        <div class="card"><h3>知识点掌握度雷达</h3><div id="chartRadar" class="chart-wrap"></div></div>
+        <div class="card"><h3>班级掌握度分布</h3><div id="profileBars" class="chart-wrap"></div></div>
+      </div>
+      <div class="card"><h3>学情提示（AI 教练 · 数值本地计算，教师已核验）</h3><div id="profileText" class="profile-text"></div></div>
+    </section>
+
+    <!-- 数据与导出 -->
+    <section class="tabpane" id="pane-export">
+      <div class="card">
+        <h3>全过程课堂数据导出</h3>
+        <p class="hint">签到、弹幕、题目、答卷、点名、审计全部以文本导出；学号默认脱敏，答案列不入公开文件。</p>
+        <div class="export-grid" id="exportGrid"></div>
+        <div class="btn-grid teacher-only" style="margin-top:16px">
+          <button class="btn primary" id="btnExportAll" type="button">导出全过程数据</button>
+          <button class="btn" id="btnExportCsv2" type="button">导出统计 CSV</button>
+          <button class="btn ghost" id="btnAudit" type="button">查看审计日志</button>
+          <button class="btn ghost" id="btnReset" type="button">恢复演示数据</button>
+        </div>
+        <div id="auditBox" class="audit-box" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="cloud-mock.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
